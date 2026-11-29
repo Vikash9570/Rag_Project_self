@@ -3,8 +3,10 @@ from pydantic import BaseModel, Field
 
 class UploadResponse(BaseModel):
     message: str
-    chunks: int
-
+    uploaded_count: int
+    failed_count: int
+    uploaded: list
+    errors: list
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1)
