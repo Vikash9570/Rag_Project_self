@@ -1,6 +1,6 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from backend.app.schemas import UploadResponse
+from backend.app.schemas import UploadResponse, UploadedFile, UploadError
 from backend.app.services import ingestion,vector_store
 from backend.app import config
 from pathlib import Path
@@ -13,10 +13,13 @@ router = APIRouter()
 # saving to upload_dir
 upload_dir = config.settings.upload_dir
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"} #".csv"
+# for pdf and docx
 MAGIC_BYTES = {
     ".pdf": b"%PDF-",
     ".docx": b"PK\x03\x04",
 }
+# for txt and .md
+TEXT_EXTENSIONS = {".txt", ".md"}
 
 def _validate_and_save(file:UploadFile)->Path:
     if not file.filename:
@@ -35,6 +38,20 @@ def _validate_and_save(file:UploadFile)->Path:
         file.file.seek(0)
         if header != expected:
             raise ValueError(f"Invalid or corrupted{ext} file content.")
+
+    elif ext in TEXT_EXTENSIONS:
+        # Reading a sample (first 4 KB) to verify it's valid UTF-8 text and not a renamed binary file
+        sample = file.file.read(4096)
+        file.file.seek(0)
+
+        if b"\x00" in sample:
+            raise ValueError(f"Binary content detected in {ext} file.")
+
+        try:
+            sample.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ValueError(f"Invalid UTF-8 text encoding in {ext} file.")
+        
 
     upload_dir.mkdir(parents=True,exist_ok=True)
     destination = upload_dir/safe_name
@@ -62,17 +79,18 @@ def upload_endpoint(files: list[UploadFile] = File(...)) -> UploadResponse:
             saved_path = _validate_and_save(file)
             summary = ingestion.ingest(str(saved_path), vector_store.get_store())
 
-            uploaded.append({
-                "filename": saved_path.name,
-                "saved_to": str(saved_path),
-                "chunk_count": summary.get("chunks_added",0)
-            })
+            uploaded.append(UploadedFile(
+            filename=saved_path.name,
+            chunk_count=summary["chunks_added"],
+            skipped=summary["skipped"],
+        ))
+
 
         except Exception as e:
-            errors.append({
-                "filename": file.filename or"<unknown>",
-                "error": str(e)
-            })
+            errors.append(UploadError(
+                filename= str(file.filename) or"<unknown>",
+                error= str(e)
+            ))
 
 
     result = {"message":"file has been added successfully", 

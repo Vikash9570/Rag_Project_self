@@ -6,8 +6,6 @@ import tempfile
 import shutil
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader, CSVLoader, TextLoader
-from langchain_core.documents import Document
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from backend.exception import *
 # import vector_store
 
@@ -28,7 +26,7 @@ def load_document(local_path:str,source:str)->dict:
             loader = Docx2txtLoader(local_path)
 
         # for txt
-        elif ext == {".txt", ".md"}:
+        elif ext in {".txt", ".md"}:
             loader = TextLoader(local_path, encoding = "utf-8")
         
         # elif ext == ".csv":
@@ -50,13 +48,12 @@ def load_document(local_path:str,source:str)->dict:
     #  'page' key only for pdf format document for other format it throw key error
     for idx, page in enumerate(pages, start=1):
         page.metadata["source"] = source
-    
-    # If loader provided a 0-based 'page' (like PyPDFLoader), make it 1-based;
-    # otherwise fallback to the 1-based enumerate index
-    if "page" in page.metadata and isinstance(page.metadata["page"], int):
-        page.metadata["page"] += 1
-    else:
-        page.metadata["page"] = idx
+
+        # If the loader provided a 0-based page number, convert it to 1-based.
+        if isinstance(page.metadata.get("page"), int):
+            page.metadata["page"] += 1
+        else:
+            page.metadata["page"] = idx
 
     # returning pages
     return pages

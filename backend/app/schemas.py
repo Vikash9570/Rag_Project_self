@@ -1,12 +1,24 @@
 from pydantic import BaseModel, Field
 
 
+
+class UploadedFile(BaseModel):
+    filename: str
+    chunk_count: int
+    skipped: bool = False
+
+
+class UploadError(BaseModel):
+    filename: str
+    error: str
+
+
 class UploadResponse(BaseModel):
     message: str
     uploaded_count: int
     failed_count: int
-    uploaded: list
-    errors: list
+    uploaded: list[UploadedFile]
+    errors: list[UploadError]
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1)

@@ -8,13 +8,13 @@
   :root {
     --bg: #f6f7f9; --card: #ffffff; --text: #1c1f26; --muted: #6b7280;
     --border: #e2e5ea; --accent: #4f46e5; --accent-hover: #4338ca;
-    --ok: #15803d; --err: #b91c1c; --src-bg: #f1f2f6;
+    --ok: #15803d; --err: #b91c1c; --warn: #b45309; --src-bg: #f1f2f6;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0f1115; --card: #181b22; --text: #e8eaf0; --muted: #9aa1ae;
       --border: #2a2f3a; --accent: #818cf8; --accent-hover: #a5b4fc;
-      --ok: #4ade80; --err: #f87171; --src-bg: #20242e;
+      --ok: #4ade80; --err: #f87171; --warn: #fbbf24; --src-bg: #20242e;
     }
   }
   * { box-sizing: border-box; }
@@ -32,11 +32,14 @@
   }
   .card h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
   .drop {
-    border: 2px dashed var(--border); border-radius: 10px; padding: 26px 12px;
+    display: block; border: 2px dashed var(--border); border-radius: 10px; padding: 26px 12px;
     text-align: center; color: var(--muted); cursor: pointer; transition: .15s;
   }
   .drop.over, .drop:hover { border-color: var(--accent); color: var(--accent); }
   .drop input { display: none; }
+  .files { list-style: none; margin: 12px 0 0; padding: 0; font-size: 0.88rem; }
+  .files li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; background: var(--src-bg); border-radius: 6px; margin-bottom: 4px; }
+  .files .size { color: var(--muted); white-space: nowrap; }
   .row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
   button {
     background: var(--accent); color: #fff; border: 0; border-radius: 8px;
@@ -44,8 +47,13 @@
   }
   button:hover:not(:disabled) { background: var(--accent-hover); }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  button.link { background: none; color: var(--muted); padding: 4px 0; font-weight: 500; font-size: 0.85rem; text-decoration: underline; }
+  button.link:hover:not(:disabled) { background: none; color: var(--accent); }
   .status { font-size: 0.88rem; color: var(--muted); }
   .status.ok { color: var(--ok); } .status.err { color: var(--err); }
+  .results { margin-top: 10px; font-size: 0.86rem; }
+  .res { padding: 5px 10px; border-radius: 6px; margin-bottom: 4px; background: var(--src-bg); word-break: break-word; }
+  .res.ok { color: var(--ok); } .res.skip { color: var(--warn); } .res.err { color: var(--err); }
   textarea {
     width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px;
     border: 1px solid var(--border); border-radius: 8px;
@@ -76,18 +84,23 @@
 <div class="wrap">
   <header>
     <h1>Ask your documents</h1>
-    <label class="mode"><input type="checkbox" id="demo" checked> Demo mode (no backend)</label>
+    <label class="mode"><input type="checkbox" id="demo"> Demo mode (no backend)</label>
   </header>
 
   <section class="card">
-    <h2>1 · Upload a document</h2>
+    <h2>1 · Upload documents</h2>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".pdf,.txt,.md,.docx">
-      <span id="dropText">Click to choose a file or drag it here (PDF, TXT, MD, DOCX)</span>
+      <input type="file" id="file" accept=".pdf,.txt,.md,.docx" multiple>
+      <span id="dropText">Click to choose files or drag them here (PDF, TXT, MD, DOCX)</span>
     </label>
+    <ul class="files" id="fileList"></ul>
     <div class="row">
       <button id="uploadBtn" disabled>Upload &amp; index</button>
       <span class="status" id="uploadStatus"></span>
+    </div>
+    <div class="results" id="uploadResults"></div>
+    <div class="row">
+      <button class="link" id="useExisting" type="button">Already indexed? Skip upload</button>
     </div>
     <details>
       <summary>Backend settings</summary>
@@ -100,10 +113,10 @@
 
   <section class="card">
     <h2>2 · Ask a question</h2>
-    <textarea id="question" placeholder="e.g. What are the key findings in this document?"></textarea>
+    <textarea id="question" placeholder="e.g. What are the key findings in these documents?"></textarea>
     <div class="row">
       <button id="askBtn" disabled>Ask</button>
-      <span class="status" id="askStatus">Upload a document first.</span>
+      <span class="status" id="askStatus">Upload documents first.</span>
     </div>
   </section>
 
@@ -111,7 +124,7 @@
     <h2>3 · Answer</h2>
     <div class="answer" id="answer"><span class="placeholder">The answer will appear here.</span></div>
     <div class="sources" id="sources" hidden>
-      <h3>Retrieved context</h3>
+      <h3 id="sourcesTitle">Retrieved context</h3>
       <div id="sourceList"></div>
     </div>
   </section>
@@ -119,48 +132,97 @@
 
 <script>
 /*
-  Backend contract (build this in FastAPI/Flask):
-    POST {BASE}/upload   multipart/form-data, field "files"  -> upload summary
-    POST {BASE}/ask      JSON { "question": "..." }          -> { "answer": "...", "sources": [ { "text": "...", "source": "file.pdf", "page": 3 } ] }
+  Backend contract:
+    POST {BASE}/upload   multipart/form-data, repeated field "files"
+         -> { message, uploaded_count, failed_count,
+              uploaded: [{ filename, chunk_count, skipped? }],
+              errors:   [{ filename, error }] }
+    POST {BASE}/ask      JSON { "question": "..." }
+         -> { answer, cited_ids: [...], sources?: [{ text, source, page }] }
+
+  The page works with or without the optional fields (skipped, sources):
+    - a file with skipped=true or chunk_count=0 is shown as "already indexed"
+    - without sources, the chunk IDs from cited_ids are shown instead
 */
 const $ = id => document.getElementById(id);
 const els = {
-  demo: $('demo'), file: $('file'), drop: $('drop'), dropText: $('dropText'),
-  uploadBtn: $('uploadBtn'), uploadStatus: $('uploadStatus'), baseUrl: $('baseUrl'),
+  demo: $('demo'), file: $('file'), drop: $('drop'), fileList: $('fileList'),
+  uploadBtn: $('uploadBtn'), uploadStatus: $('uploadStatus'), uploadResults: $('uploadResults'),
+  useExisting: $('useExisting'), baseUrl: $('baseUrl'),
   question: $('question'), askBtn: $('askBtn'), askStatus: $('askStatus'),
-  answer: $('answer'), sources: $('sources'), sourceList: $('sourceList')
+  answer: $('answer'), sources: $('sources'), sourcesTitle: $('sourcesTitle'), sourceList: $('sourceList')
 };
 let indexed = false;
 
 const setStatus = (el, msg, cls = '', spin = false) => {
   el.className = 'status ' + cls;
-  el.innerHTML = (spin ? '<span class="spinner"></span>' : '') + msg;
+  el.textContent = msg;
+  if (spin) {
+    const s = document.createElement('span');
+    s.className = 'spinner';
+    el.prepend(s);
+  }
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const base = () => els.baseUrl.value.replace(/\/+$/, '');
+const fmtSize = b => b < 1024 * 1024 ? (b / 1024).toFixed(1) + ' KB' : (b / 1024 / 1024).toFixed(1) + ' MB';
+const shortId = id => {
+  const m = String(id).match(/^(.{8}).*-(\d+)$/);
+  return m ? m[1] + '…#' + m[2] : String(id);
+};
 
-function pickFile(f) {
-  if (!f) return;
-  els.dropText.textContent = f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)';
-  els.uploadBtn.disabled = false;
-  indexed = false; els.askBtn.disabled = true;
-  setStatus(els.uploadStatus, '');
-  setStatus(els.askStatus, 'Upload a document first.');
+async function apiError(r, fallback) {
+  let msg = fallback + ' (' + r.status + ')';
+  try {
+    const body = await r.json();
+    if (typeof body.detail === 'string') msg = body.detail;
+    else if (Array.isArray(body.detail)) msg = body.detail.map(d => d.msg || JSON.stringify(d)).join('; ');
+  } catch (_) { /* keep fallback message */ }
+  return new Error(msg);
 }
-els.file.addEventListener('change', () => pickFile(els.file.files[0]));
+
+function pickFiles(list) {
+  const files = Array.from(list || []);
+  els.fileList.innerHTML = files.map(f =>
+    '<li><span>' + esc(f.name) + '</span><span class="size">' + fmtSize(f.size) + '</span></li>'
+  ).join('');
+  els.uploadBtn.disabled = files.length === 0;
+  els.uploadResults.innerHTML = '';
+  setStatus(els.uploadStatus, files.length ? files.length + (files.length === 1 ? ' file selected' : ' files selected') : '');
+  if (files.length) {
+    indexed = false; els.askBtn.disabled = true;
+    setStatus(els.askStatus, 'Upload documents first.');
+  }
+}
+els.file.addEventListener('change', () => pickFiles(els.file.files));
 ['dragenter','dragover'].forEach(e => els.drop.addEventListener(e, ev => { ev.preventDefault(); els.drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(e => els.drop.addEventListener(e, ev => { ev.preventDefault(); els.drop.classList.remove('over'); }));
 els.drop.addEventListener('drop', ev => {
-  const f = ev.dataTransfer.files[0];
-  if (f) { els.file.files = ev.dataTransfer.files; pickFile(f); }
+  if (ev.dataTransfer.files.length) {
+    els.file.files = ev.dataTransfer.files;
+    pickFiles(els.file.files);
+  }
 });
 
-async function upload(file) {
-  if (els.demo.checked) { await sleep(900); return { message: 'Indexed (demo)', chunks: 12 }; }
-  const fd = new FormData(); fd.append('files', file);
+els.useExisting.addEventListener('click', () => {
+  indexed = true;
+  els.askBtn.disabled = false;
+  setStatus(els.askStatus, 'Using documents that are already indexed.');
+});
+
+async function upload(files) {
+  if (els.demo.checked) {
+    await sleep(900);
+    return {
+      message: 'Indexed (demo)', uploaded_count: files.length, failed_count: 0,
+      uploaded: files.map(f => ({ filename: f.name, chunk_count: 12 })), errors: []
+    };
+  }
+  const fd = new FormData();
+  files.forEach(f => fd.append('files', f));
   const r = await fetch(base() + '/upload', { method: 'POST', body: fd });
-  if (!r.ok) throw new Error('Upload failed (' + r.status + ')');
+  if (!r.ok) throw await apiError(r, 'Upload failed');
   return r.json();
 }
 
@@ -168,7 +230,8 @@ async function ask(question) {
   if (els.demo.checked) {
     await sleep(1100);
     return {
-      answer: 'This is a demo answer to: "' + question + '".\n\nSwitch off demo mode and point the API base URL at your backend to get real answers grounded in your document.',
+      answer: 'This is a demo answer to: "' + question + '".\n\nSwitch off demo mode and point the API base URL at your backend to get real answers grounded in your documents.',
+      cited_ids: [],
       sources: [
         { text: 'Example retrieved chunk one. In a real run this is the passage the retriever matched.', source: 'demo.pdf', page: 2 },
         { text: 'Example retrieved chunk two, ranked by similarity to your question.', source: 'demo.pdf', page: 5 }
@@ -179,24 +242,68 @@ async function ask(question) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question })
   });
-  if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+  if (!r.ok) throw await apiError(r, 'Request failed');
   return r.json();
 }
 
+function renderUploadResults(res) {
+  const rows = [];
+  (res.uploaded || []).forEach(u => {
+    const dup = u.skipped === true || u.chunk_count === 0;
+    rows.push('<div class="res ' + (dup ? 'skip' : 'ok') + '">' + (dup ? '↺ ' : '✓ ') + esc(u.filename) +
+      ' · ' + (dup ? 'already indexed' : esc(u.chunk_count) + ' chunks') + '</div>');
+  });
+  (res.errors || []).forEach(e => {
+    rows.push('<div class="res err">✗ ' + esc(e.filename) + ' · ' + esc(e.error) + '</div>');
+  });
+  els.uploadResults.innerHTML = rows.join('');
+}
+
 els.uploadBtn.addEventListener('click', async () => {
-  const f = els.file.files[0]; if (!f) return;
+  const files = Array.from(els.file.files || []);
+  if (!files.length) return;
   els.uploadBtn.disabled = true;
+  els.uploadResults.innerHTML = '';
   setStatus(els.uploadStatus, 'Uploading and indexing…', '', true);
   try {
-    const res = await upload(f);
-    indexed = true;
-    setStatus(els.uploadStatus, '✓ ' + (res.message || 'Indexed') + (res.chunks ? ' · ' + res.chunks + ' chunks' : ''), 'ok');
-    els.askBtn.disabled = false;
-    setStatus(els.askStatus, 'Ready.');
+    const res = await upload(files);
+    const uploaded = res.uploaded || [];
+    const failed = (res.errors || []).length;
+    const dup = uploaded.filter(u => u.skipped === true || u.chunk_count === 0).length;
+    const fresh = uploaded.length - dup;
+
+    const parts = [];
+    if (fresh) parts.push(fresh + ' indexed');
+    if (dup) parts.push(dup + ' already indexed');
+    if (failed) parts.push(failed + ' failed');
+    renderUploadResults(res);
+
+    indexed = uploaded.length > 0;
+    setStatus(els.uploadStatus, (indexed ? '✓ ' : '✗ ') + (parts.join(' · ') || 'Nothing was indexed'), indexed ? 'ok' : 'err');
+    els.askBtn.disabled = !indexed;
+    setStatus(els.askStatus, indexed ? 'Ready.' : 'Upload documents first.');
   } catch (e) {
     setStatus(els.uploadStatus, e.message, 'err');
   } finally { els.uploadBtn.disabled = false; }
 });
+
+function renderSources(res) {
+  const src = res.sources || [];
+  const ids = res.cited_ids || [];
+  if (src.length) {
+    els.sourcesTitle.textContent = 'Retrieved context';
+    els.sourceList.innerHTML = src.map(s =>
+      '<div class="src"><b>' + esc(s.source || 'source') + (s.page != null ? ' · p.' + esc(s.page) : '') + '</b><br>' + esc(s.text || '') + '</div>'
+    ).join('');
+    els.sources.hidden = false;
+  } else if (ids.length) {
+    els.sourcesTitle.textContent = 'Retrieved chunks (IDs only)';
+    els.sourceList.innerHTML = '<div class="src">' + ids.map(i => esc(shortId(i))).join(' · ') + '</div>';
+    els.sources.hidden = false;
+  } else {
+    els.sources.hidden = true;
+  }
+}
 
 async function submitQuestion() {
   const q = els.question.value.trim();
@@ -208,13 +315,7 @@ async function submitQuestion() {
   try {
     const res = await ask(q);
     els.answer.textContent = res.answer || '(empty answer)';
-    const src = res.sources || [];
-    if (src.length) {
-      els.sourceList.innerHTML = src.map(s =>
-        '<div class="src"><b>' + esc(s.source || 'source') + (s.page != null ? ' · p.' + esc(s.page) : '') + '</b><br>' + esc(s.text || '') + '</div>'
-      ).join('');
-      els.sources.hidden = false;
-    }
+    renderSources(res);
     setStatus(els.askStatus, 'Done.', 'ok');
   } catch (e) {
     els.answer.innerHTML = '<span class="placeholder">No answer.</span>';
