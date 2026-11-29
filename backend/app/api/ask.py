@@ -18,11 +18,11 @@ def ask_endpoint(req: AskRequest) -> AskResponse:
 
 
 # for evaluation purpose
-@router.post("/ask_eval", response_model=AskResponse)
-def ask_eval(req: AskRequest) -> AskResponse:
-    try:
-        result = run_eval.ask(req.question)
-        return AskResponse(**result)
-    except Exception as e:
-        raise HTTPException(status_code=501, detail=f"Ask pipeline not implemented yet{e}")
+# @router.post("/ask_eval", response_model=AskResponse)
+# def ask_eval(req: AskRequest) -> AskResponse:
+#     try:
+#         result = run_eval.ask(req.question)
+#         return AskResponse(**result)
+#     except Exception as e:
+#         raise HTTPException(status_code=501, detail=f"Ask pipeline not implemented yet{e}")
 

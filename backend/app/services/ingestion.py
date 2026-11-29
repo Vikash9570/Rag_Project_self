@@ -1,10 +1,12 @@
 # services/ingestion.py
 import hashlib
 from pathlib import Path
-from backend.app.services.vector_store import VectorStore
+from backend.app.services.vector_store import get_store
 from backend.app.services import loader, chunker
 from backend.app.services.embedder import get_embeddings
 from backend.exception import IngestionError
+
+
 
 def file_hash(path: Path) -> str:
     # Hash the file bytes (sha256). This identifies "the same document"
@@ -14,17 +16,20 @@ def file_hash(path: Path) -> str:
     return digest.hexdigest()
     
 
-def ingest(path: str,store: VectorStore) -> dict:
-    file_path = Path(path)
+def ingest(path: str,store: get_store) -> dict:
+    file_path = Path(path) # it is a file path not directory
     # 1. Validate: does the file exist? Is the extension .pdf or .docx?
     #    Raise a clear error otherwise.
     if not file_path.is_file():
         raise FileNotFoundError(f"Folder does not exist: {file_path}")
 
-    if file_path.suffix.lower() not in {".pdf"}:
-        raise ValueError(f"unsupported filr type'{file_path.suffix}'. expected .pdf")
+    # supported document for ingestion
+    _SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"} #".csv"
 
-    # 2. Idempotency check: compute the hash and ask the vector store
+    if file_path.suffix.lower() not in _SUPPORTED_EXTENSIONS:
+        raise ValueError(f"unsupported file type'{file_path.suffix}'. expected {_SUPPORTED_EXTENSIONS}")
+
+    # 2. Idempotency check: computed the hash and ask the vector store
     #    whether this doc_id already exists. If yes, skip and return early.
     
     doc_id = file_hash(path)   # computed once per file, before chunking
@@ -34,14 +39,14 @@ def ingest(path: str,store: VectorStore) -> dict:
 
     # 3. Load: use your PDF/DOCX loader to get pages or sections of text
 
-    pages = loader.load_document(local_path=str(file_path),source=file_path.name)
+    pages = loader.load_document(local_path=str(file_path),source=str(file_path.name))
     if not pages:
         raise FileNotFoundError(f"loader failed to load file from path in ingestion: {file_path}")
     # 4. Chunk: split with your splitter (size, overlap)
 
     chunks = chunker.convertTochunks(pages)
     if not chunks:
-        print("error occured at ingestion while chunking")
+        # print("error occured at ingestion while chunking")
         raise IngestionError("no chunks produced in ingestion")
 
     # 5. Attach metadata to every chunk:
@@ -58,7 +63,7 @@ def ingest(path: str,store: VectorStore) -> dict:
         texts.append(chunk.page_content)
         metadatas.append(chunk.metadata)
         ids.append(f"{doc_id}-{i}")
-    # 6. Embed + store: add chunks to the vector store using those ids
+    # 6. Embed + store: added chunks to the vector store using those ids
     store.add(texts=texts,metadatas=metadatas,ids=ids)
     # 7. Return a summary
     return {"doc_id": doc_id, "filename": path, "chunks_added": len(chunks), "skipped":False}

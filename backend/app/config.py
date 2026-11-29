@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
     # LLM
-    OPENROUTER_API_KEY: str = os.environ["OPENROUTER_API_KEY"]
+    OPENROUTER_API_KEY: str 
     llm_model: str = "baidu/ernie-5.5-flash-preview:free"
 
     # Embeddings

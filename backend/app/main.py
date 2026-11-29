@@ -4,6 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app.api import ask, upload
 from backend.app.config import settings
 
+# for testing purpose
+from backend.app.test_api import test_upload
+from backend.app.test_api import test_ask
+
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
 settings.vector_db_dir.mkdir(parents=True, exist_ok=True)
 
@@ -24,3 +28,8 @@ def health() -> dict[str, str]:
 
 app.include_router(upload.router)
 app.include_router(ask.router)
+
+# for testing purpose
+
+# app.include_router(test_upload.router)
+# app.include_router(test_ask.router)

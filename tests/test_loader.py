@@ -1,22 +1,29 @@
 from pathlib import Path
-from backend.app.services.loader import load_document  # Adjust to your function name
+from backend.app.services.loader import load_document  # Adjusted to function name
 
 UPLOAD_DIR = Path("backend/data/uploads")
 # pdf_files = UPLOAD_DIR.glob("*.pdf")
 # print(pdf_files)
-def test_pdf_loader():
-
-    pdf_files = list(UPLOAD_DIR.glob("*.pdf"))
+def test_doc_loader():
+    _SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"} #".csv"
+    
+    # extracting formats of uploaded doc 
+    formats = {
+    f.suffix.lower()
+    for f in UPLOAD_DIR.iterdir()
+    if f.is_file() and f.suffix
+    }
     # print(f"Total pages/documents: {pdf_files}")
 
-    if not pdf_files:
-        print("No PDF files found!")
+    for format in formats:
+        if format not in _SUPPORTED_EXTENSIONS:
+            raise ValueError (f"file format is not as in supported ext {_SUPPORTED_EXTENSIONS}" )
         return
 
-    for pdf_file in pdf_files:
-        print(f"\nTesting: {pdf_file.name}")
+    for file in list[UPLOAD_DIR.iterdir()]:
+        print(f"\nTesting: {file.name}")
 
-        documents = load_document(str(pdf_file),'vikash')
+        documents = load_document(str(file),'vikash')
 
         print(f"Total pages/documents: {len(documents)}")
         for doc in documents:
@@ -33,4 +40,4 @@ def test_pdf_loader():
     print("\nPDF loader test completed successfully!")
 
 if __name__ == "__main__":
-    test_pdf_loader()
+    test_doc_loader()
