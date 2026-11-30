@@ -27,12 +27,14 @@ system_prompt = """You are a document question-answering assistant. You answer q
 - Quote exact numbers, names, and terms as they appear in the context.
 - If the question is ambiguous, state the interpretation you used or ask one clarifying question.
 """
-from backend.app.schemas import AskResponse , AskRequest
+from backend.app.schemas import AskResponse 
+
+# not implimenting streaming response as it add huge overload on free model
 
 # this is build to get context and question on every question asked to feed llm
 def build_user_message(chunks, question):
     context = "\n\n".join(
-        f'<chunk id="{i+1}" source="{c["source"]}" page="{c.get("page","")}" similarity_distance="{c.get("distance","")}">\n{c["text"]}\n</chunk>'
+        f'<chunk id="{i+1}" source="{c["source"]}" page="{c["metadata"].get("page"," ")}" similarity_distance="{c.get("distance","")}">\n{c["text"]}\n</chunk>'
         for i, c in enumerate(chunks)
     )
     return f"<context>\n{context}\n</context>\n\n<question>\n{question}\n</question>"
@@ -45,8 +47,10 @@ def get_llm() -> ChatOpenAI:
     model=settings.llm_model,
     api_key=settings.OPENROUTER_API_KEY,
     base_url="https://openrouter.ai/api/v1",
+    temperature=0,
+    max_tokens=1000,
 ).with_structured_output(AskResponse)
-
+# 
 
 def answer(chunks, question):
     try:

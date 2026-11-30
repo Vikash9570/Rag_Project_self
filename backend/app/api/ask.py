@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from backend.app.schemas import AskRequest, AskResponse
 from backend.app.services import rag_pipeline
 #  for evaluation purpose response
-from eval import run_eval
+
 
 router = APIRouter()
 

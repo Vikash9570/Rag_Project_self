@@ -32,4 +32,4 @@ class Source(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
-    cited_ids: list[str]
+    
