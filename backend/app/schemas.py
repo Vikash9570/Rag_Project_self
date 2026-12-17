@@ -33,3 +33,9 @@ class Source(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     
+class Evaluation(BaseModel):
+    text: str
+    metadata: dict
+    distance: float
+    rrf_score: float | None = None
+    source: str

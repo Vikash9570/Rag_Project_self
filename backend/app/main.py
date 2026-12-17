@@ -7,6 +7,7 @@ from backend.app.config import settings
 # for testing purpose
 from backend.app.test_api import test_upload
 from backend.app.test_api import test_ask
+from backend.app.test_api import test_evaluation
 
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
 settings.vector_db_dir.mkdir(parents=True, exist_ok=True)
@@ -33,3 +34,4 @@ app.include_router(ask.router)
 
 # app.include_router(test_upload.router)
 # app.include_router(test_ask.router)
+app.include_router(test_evaluation.router)

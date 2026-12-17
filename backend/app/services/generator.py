@@ -34,7 +34,7 @@ from backend.app.schemas import AskResponse
 # this is build to get context and question on every question asked to feed llm
 def build_user_message(chunks, question):
     context = "\n\n".join(
-        f'<chunk id="{i+1}" source="{c["source"]}" page="{c["metadata"].get("page"," ")}" similarity_distance="{c.get("distance","")}">\n{c["text"]}\n</chunk>'
+        f'<chunk id="{i+1}" source="{c["source"]}" page="{c["metadata"].get("page"," ")}">\n{c["text"]}\n</chunk>'
         for i, c in enumerate(chunks)
     )
     return f"<context>\n{context}\n</context>\n\n<question>\n{question}\n</question>"

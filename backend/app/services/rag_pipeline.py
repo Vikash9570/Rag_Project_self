@@ -6,13 +6,13 @@ from langchain_core.messages import HumanMessage,SystemMessage
 
 
 def ask(question: str, k: int = 4) -> dict:
-    # 1. Retrieve: get top-k chunks (with metadata) from your vector store   
+    # Retrieve: get top-k chunks (with metadata) from your vector store  
     chunks = get_store().search(
         query=question,
         k=k,
     )
     
-    # 2. Guard: if nothing relevant came back, return early
+    # Guard: if nothing relevant came back, return early
     #    (decide: empty list? a similarity score threshold?)
     if not chunks:
         return {
@@ -20,7 +20,9 @@ def ask(question: str, k: int = 4) -> dict:
             "cited_ids": [],
         }
 
-    # 4. Call the LLM: SystemMessage + HumanMessage via get_llm().invoke(...)
+    # # since llm doesent require cited id and other irrelevent info as it reflect in output
+    # doc: dict = [{i:chunks[i]["text"]} for i in chunks]
+    # Call the LLM: SystemMessage + HumanMessage via get_llm().invoke(...)
    
     response = generator.answer(chunks,question=question)
     # 5. Return a structured result, not just a string

@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # LLM
     OPENROUTER_API_KEY: str 
-    llm_model: str = "baidu/ernie-5.5-flash-preview:free"
+    llm_model: str = "liquid/lfm-3-1.7b:free"
 
     # Embeddings
     embedding_model: str = "all-MiniLM-L6-v2"
