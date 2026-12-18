@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     embedding_model: str = "all-MiniLM-L6-v2"
 
     # Chunking (measured in characters) and retrieval
-    chunk_size: int = 1000
-    chunk_overlap: int = 200
+    chunk_size: int = 950
+    chunk_overlap: int = 150
     top_k: int = 4
 
     # Storage

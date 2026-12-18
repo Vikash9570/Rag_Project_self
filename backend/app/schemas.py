@@ -36,6 +36,6 @@ class AskResponse(BaseModel):
 class Evaluation(BaseModel):
     text: str
     metadata: dict
-    distance: float
+    distance: float | None = None
     rrf_score: float | None = None
     source: str

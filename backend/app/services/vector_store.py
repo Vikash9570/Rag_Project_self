@@ -2,10 +2,11 @@
 
 import chromadb
 from pathlib import Path
-from functools import lru_cache
+from functools import lru_cache 
 from backend.app.config import settings
 from backend.app.services.embedder import get_embeddings 
 from rank_bm25 import BM25Okapi
+
 
 
 class VectorStore():
@@ -14,6 +15,7 @@ class VectorStore():
         self._client = chromadb.PersistentClient(path=str(persist_dir))
         self.coll_name = name
         self._col = self._make_collection()
+        self._cached_search = lru_cache(maxsize=120)(self._uncached_search)
 
     def _hybrid_search(self,query:str, vector_res: dict, k: int=4, rrf_k:int = 60)->list[dict]:
         # 1. Fetch all stored chunks from Chroma for BM25 keyword scoring
@@ -51,7 +53,7 @@ class VectorStore():
                 rrf_scores[doc_id] = rrf_scores.get(doc_id,0.0) +1.0/(rrf_k + rank)
 
         for rank, doc_id in enumerate(vector_res["ids"][0], start=1):
-            rrf_scores[doc_id] = rrf_scores.get(doc_id,0.0) + 1.0/ (rrf_k +rank)
+            rrf_scores[doc_id] = rrf_scores.get(doc_id,0.0) + 1.0/ (rrf_k + rank)
 
         top_ids = sorted(rrf_scores,key=lambda did:rrf_scores[did],reverse=True)[:k]
 
@@ -92,10 +94,14 @@ class VectorStore():
     
     # improving the retrivals
     # using similarity search if cosine distance is less than 0.8 else triggering hybrid search for better retrival 
-    def search(self, query: str, k: int = 4) -> list[dict]:
+    # for cashing the response 
+    def _uncached_search(self, query:str , k: int = 4) -> list[dict]:
         n = self._col.count()
         if n == 0:
             return []
+
+        query = self._raw_question
+
         res = self._col.query(
             query_embeddings=self._embd_fn.embed_query(query), n_results=min(k, n)
         )
@@ -110,6 +116,12 @@ class VectorStore():
         if relevant_docs:
             return relevant_docs
         return self._hybrid_search(query=query, vector_res=res)
+
+    def search(self, query: str, k: int = 4) -> list[dict]:
+        # Normalize casing and extra spaces so "What is X?" and "what is x?" share a cache entry
+        normalized = " ".join(query.strip().lower().split())
+        self._raw_question = query
+        return self._cached_search(normalized, k)
         
 
     def has_document(self,doc_id: str)->bool:
