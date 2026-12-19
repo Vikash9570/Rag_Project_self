@@ -48,7 +48,7 @@ def get_llm() -> ChatOpenAI:
     api_key=settings.OPENROUTER_API_KEY,
     base_url="https://openrouter.ai/api/v1",
     temperature=0,
-    max_tokens=1000,
+    max_tokens=2000,
 ).with_structured_output(AskResponse)
 # 
 
@@ -61,6 +61,7 @@ def answer(chunks, question):
         return get_llm().invoke(messages)
     except Exception as e:
         print(f"error occured at generator/answer {e}")
+        raise
 
 
 if __name__=='__main__':
