@@ -21,3 +21,6 @@ backend/data/vector_db/*
 # Misc
 .pytest_cache/
 .DS_Store
+
+# file 
+tests*
