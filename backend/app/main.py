@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
 from backend.app.api import ask, upload
 from backend.app.config import settings
+from backend.app.mcp.server import mcp_app, mcp_server
 
 # for testing purpose
 from backend.app.test_api import test_upload
@@ -12,7 +14,13 @@ from backend.app.test_api import test_evaluation
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
 settings.vector_db_dir.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="RAG End to End")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with mcp_server.session_manager.run():
+        yield
+
+
+app = FastAPI(title="RAG End to End", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,6 +37,17 @@ def health() -> dict[str, str]:
 
 app.include_router(upload.router)
 app.include_router(ask.router)
+
+app.mount("/", mcp_app)
+
+
+
+# -------------------------------
+# for reaching
+    # http://localhost:8000/api/rag/ask	
+    # http://localhost:8000/mcp
+# for running server locally
+# uv run uvicorn backend.app.main:app --reload --port 8000
 
 # for testing purpose
 
